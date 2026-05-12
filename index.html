@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AGI Gate Manager Pro</title>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-auth-compat.js"></script>
+    <style>
+        :root { --primary: #2e7d32; --bg: #cbd5e1; --card: #ffffff; }
+        body { font-family: sans-serif; background: var(--bg); margin: 0; padding: 20px; }
+
+        .main-grid { display: block; width: 100%; max-width: 450px; margin: 0 auto; }
+        .view { display: none; flex-direction: column; }
+        .view.active-view { display: flex; }
+
+        @media (min-width: 1024px) {
+            body { display: flex; justify-content: center; }
+            .main-grid { display: grid; grid-template-columns: 380px 1fr 350px; gap: 20px; max-width: 1400px; align-items: start; }
+            #mainView, #activeView, #historyView { display: flex !important; }
+            .nav-btn, .back-btn { display: none !important; }
+            .container { height: 88vh; overflow-y: auto; }
+        }
+
+        .container { background: white; padding: 25px 20px; border-radius: 25px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); margin-bottom: 20px; box-sizing: border-box; position: relative; }
+        h2 { text-align: center; margin-bottom: 15px; font-weight: 800; color: #1e293b; text-transform: uppercase; border-bottom: 2px solid #4ade80; padding-bottom: 10px; }
+        .input-group { margin-bottom: 12px; }
+        label { font-size: 0.7rem; font-weight: 800; color: #64748b; margin-left: 5px; text-transform: uppercase; }
+        input { width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; box-sizing: border-box; font-size: 1rem; font-weight: 600; }
+        .btn-main { background: #4ade80; color: #064e3b; padding: 16px; border: none; border-radius: 8px; font-weight: 800; cursor: pointer; text-transform: uppercase; width: 100%; }
+        .btn-archive { background: #1e293b; color: white; padding: 12px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; margin-top: 10px; width: 100%; }
+        .secondary-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: #cbd5e1; border: 1px solid #cbd5e1; border-radius: 8px; overflow: hidden; margin-top: 15px; }
+        .btn-sec { background: white; padding: 15px; border: none; font-weight: 700; cursor: pointer; }
+        .pax-chip { display: flex; justify-content: space-between; background: #f1f5f9; padding: 8px; border-radius: 6px; margin-bottom: 5px; font-size: 0.8rem; font-weight: bold; }
+        .summary-card, .history-card { background: #f8fafc; border: 1px solid #e2e8f0; padding: 15px; border-radius: 12px; margin-bottom: 10px; cursor: pointer; position: relative; }
+        .delete-trip { position: absolute; top: 10px; right: 10px; color: #ef4444; font-weight: bold; cursor: pointer; font-size: 1.2rem; padding: 0 5px; }
+        .admin-item { display: flex; justify-content: space-between; padding: 10px; border-bottom: 1px solid #eee; font-size: 0.9rem; }
+        
+        .archive-group { margin-bottom: 15px; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; }
+        .archive-header { background: #f1f5f9; padding: 10px; font-weight: 800; cursor: pointer; display: flex; justify-content: space-between; }
+        .archive-content { padding: 10px; display: none; }
+        
+        .secret-reset { background: transparent; border: none; color: #cbd5e1; font-size: 0.6rem; cursor: pointer; width: 100%; text-align: center; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+<div id="loaderView" class="container active-view" style="max-width:400px; margin: 100px auto; text-align:center;">
+    <h2>LOADING AGI SECURITY SYSTEM...</h2>
+</div>
+
+<div id="appContainer" class="main-grid" style="display: none;">
+    
+    <div id="mainView" class="container view active-view">
+        <h2>SHUTTLE TRIP</h2>
+        <div class="input-group"><label>Driver</label><input type="text" id="driver" list="list-drivers" oninput="formatName(this)"></div>
+        <div class="input-group"><label>Plate Number</label><input type="text" id="plate" list="list-plates" style="text-transform: uppercase;" oninput="formatPlate(this)"></div>
+        <div class="input-group"><label>Destination</label><input type="text" id="destination" list="list-destinations"></div>
+        <div class="input-group"><label>Purpose</label><input type="text" id="purpose" list="list-purposes"></div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr 45px; gap: 5px; align-items: end;">
+            <div class="input-group" style="margin:0"><label>Passenger</label><input type="text" id="paxName" list="list-pax" oninput="formatName(this)"></div>
+            <div class="input-group" style="margin:0"><label>Department</label><input type="text" id="dept" list="list-depts" style="text-transform: uppercase;" oninput="formatPlate(this)"></div>
+            <button onclick="addPax()" style="height:45px; border-radius:8px; border:1px solid #cbd5e1; background:#f8fafc; font-weight:bold;">+</button>
+        </div>
+        <div id="pax-pre-list" style="margin-top:10px;"></div>
+        
+        <button class="btn-main" onclick="startTrip()" style="margin-top:15px;">DEPARTURE</button>
+        
+        <div class="secondary-btns nav-btn">
+            <button class="btn-sec" onclick="showView('historyView')">HISTORY</button>
+            <button class="btn-sec" onclick="showView('activeView')">ACTIVE</button>
+        </div>
+        <button onclick="checkAdminPassword()" style="margin-top:15px; background:none; border:none; color:#64748b; font-weight:bold; cursor:pointer; font-size:0.75rem; width:100%;">⚙ Admin Control</button>
+        
+        <button class="secret-reset" onclick="resetPasswordToDefault()">AGI GATE MANAGER PRO v2.1 (SECURE)</button>
+    </div>
+
+    <div id="activeView" class="container view">
+        <button class="back-btn" onclick="showView('mainView')" style="border:none; background:none; font-weight:bold; cursor:pointer; margin-bottom:10px;">← RETURN</button>
+        <h2>ACTIVE LIST</h2>
+        <div id="summary-list"></div>
+    </div>
+
+    <div id="historyView" class="container view">
+        <button class="back-btn" onclick="showView('mainView')" style="border:none; background:none; font-weight:bold; cursor:pointer; margin-bottom:10px;">← RETURN</button>
+        <h2>TODAY'S HISTORY</h2>
+        <div id="history-list"></div>
+    </div>
+
+    <div id="adminView" class="container view" style="position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); z-index:100; max-width:400px; width:95%; display:none; border: 2px solid #2e7d32;">
+        <button onclick="showView('mainView')" style="border:none; background:none; font-weight:bold; cursor:pointer; margin-bottom:15px;">✕ CLOSE ADMIN</button>
+        <h2> SECURITY ADMIN</h2>
+        <label>Select Category</label>
+        <select id="adminCat" onchange="toggleAdminInputs()" style="width:100%; padding:12px; border-radius:8px; margin-bottom:10px; font-weight:bold;">
+            <option value="drivers">Drivers</option>
+            <option value="plates">Plate Numbers</option>
+            <option value="destinations">Destinations</option>
+            <option value="purposes">Purpose List</option>
+            <option value="pax">Employees & Departments</option>
+            <option value="settings">System Settings</option>
+        </select>
+        
+        <div id="singleInputRow" style="display: flex; gap: 5px;">
+            <input type="text" id="adminInput" placeholder="Add new...">
+            <button onclick="manualSaveToAdmin()" style="padding: 0 15px; background:#2e7d32; color:white; border:none; border-radius:8px; font-weight:bold;">ADD</button>
+        </div>
+
+        <div id="dualInputRow" style="display: none; grid-template-columns: 1fr 1fr 60px; gap: 5px;">
+            <input type="text" id="adminEmpInput" placeholder="Employee" oninput="formatName(this)">
+            <input type="text" id="adminDeptInput" placeholder="Department" style="text-transform: uppercase;" oninput="formatPlate(this)">
+            <button onclick="manualSaveToAdmin(true)" style="background:#2e7d32; color:white; border:none; border-radius:8px; font-weight:bold;">ADD</button>
+        </div>
+
+        <div id="settingsRow" style="display: none; flex-direction: column; gap: 5px;">
+            <label>Change Admin Password (4 Characters)</label>
+            <div style="display: flex; gap: 5px;">
+                <input type="text" id="newPass" maxlength="4" placeholder="New Password">
+                <button onclick="updateAdminPassword()" style="padding: 0 15px; background:#1e293b; color:white; border:none; border-radius:8px; font-weight:bold;">SAVE</button>
+            </div>
+        </div>
+
+        <div id="admin-display-list" style="margin-top:20px; max-height:180px; overflow-y:auto; border-top:1px solid #eee;"></div>
+        
+        <button class="btn-archive" onclick="showView('archiveWindow')">📜 VIEW PAST HISTORY ARCHIVE</button>
+    </div>
+
+    <div id="archiveWindow" class="container view" style="position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); z-index:110; max-width:450px; width:95%; display:none; height: 90vh;">
+        <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
+            <button onclick="showView('adminView')" style="background:none; border:none; font-size: 1.5rem; cursor:pointer;">🔙</button>
+            <input type="text" id="archiveSearch" placeholder="Search Driver, Plate, Purpose, Date, etc..." oninput="renderArchive()">
+        </div>
+        <h2>PAST HISTORY</h2>
+        <div id="archive-tree" style="overflow-y: auto;"></div>
+    </div>
+
+    <div id="detailView" class="container view" style="position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); z-index:120; max-width:400px; width:95%; display:none; border: 2px solid #2e7d32;">
+        <button onclick="closeDetails()" style="border:none; background:none; font-weight:bold; cursor:pointer; margin-bottom:15px;">✕ CLOSE</button>
+        <div id="detail-content"></div>
+        <button class="btn-main" id="arrivalBtn" style="display:none; background:#22c55e; color:white;">FULL ARRIVAL</button>
+    </div>
+</div>
+
+<datalist id="list-drivers"></datalist><datalist id="list-plates"></datalist>
+<datalist id="list-destinations"></datalist><datalist id="list-pax"></datalist><datalist id="list-purposes"></datalist>
+<datalist id="list-depts"></datalist>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyBGm-o9zyc2W7BO1BtY4qO3AQITh1aNjzw",
+        authDomain: "atlantic-grains-inc.firebaseapp.com",
+        databaseURL: "https://atlantic-grains-inc-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "atlantic-grains-inc",
+        storageBucket: "atlantic-grains-inc.firebasestorage.app",
+        messagingSenderId: "550925478573",
+        appId: "1:550925478573:web:064d25f8dad0bb6e053424"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+    const auth = firebase.auth();
+
+    let tempPax = []; let allTrips = []; let cloudAdmin = {}; let adminPass = "1111";
+
+    auth.signInAnonymously().then(() => {
+        db.ref('trips').on('value', snap => {
+            const data = snap.val();
+            allTrips = data ? Object.keys(data).map(k => ({id:k, ...data[k]})) : [];
+            renderActive(); renderTodayHistory(); renderArchive();
+        });
+        db.ref('adminData').on('value', snap => {
+            cloudAdmin = snap.val() || { drivers: {}, plates: {}, destinations: {}, pax: {}, purposes: {} };
+            if(cloudAdmin.systemPass) adminPass = cloudAdmin.systemPass;
+            updateDatalists();
+            renderAdminList(); 
+            document.getElementById('loaderView').style.display = 'none';
+            document.getElementById('appContainer').style.display = 'grid';
+        });
+    });
+
+    function formatName(input) {
+        input.value = input.value.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+    }
+
+    function formatPlate(input) {
+        input.value = input.value.toUpperCase();
+    }
+
+    function checkAdminPassword() {
+        const input = prompt("Enter 4-character Admin Password:");
+        if (input === adminPass) {
+            showView('adminView');
+        } else if (input !== null) {
+            alert("Incorrect Password.");
+        }
+    }
+
+    function updateAdminPassword() {
+        const newP = document.getElementById('newPass').value;
+        if (newP.length !== 4) return alert("Password must be exactly 4 characters.");
+        db.ref('adminData/systemPass').set(newP).then(() => {
+            alert("Password updated successfully.");
+            document.getElementById('newPass').value = "";
+        });
+    }
+
+    function resetPasswordToDefault() {
+        if(confirm("Secret Action: Reset Admin Password to default (1111)?")) {
+            db.ref('adminData/systemPass').set("1111");
+            alert("Password has been reset to 1111.");
+        }
+    }
+
+    function toggleAdminInputs() {
+        const cat = document.getElementById('adminCat').value;
+        document.getElementById('singleInputRow').style.display = (cat === 'pax' || cat === 'settings') ? 'none' : 'flex';
+        document.getElementById('dualInputRow').style.display = (cat === 'pax') ? 'grid' : 'none';
+        document.getElementById('settingsRow').style.display = (cat === 'settings') ? 'flex' : 'none';
+        renderAdminList();
+    }
+
+    function manualSaveToAdmin(isDual = false) {
+        const cat = document.getElementById('adminCat').value;
+        if (isDual) {
+            const emp = document.getElementById('adminEmpInput').value.trim();
+            const dpt = document.getElementById('adminDeptInput').value.trim().toUpperCase();
+            if (!emp || !dpt) return alert("Required: Employee and Department.");
+            db.ref('adminData/' + cat).push(`${emp} (${dpt})`);
+            document.getElementById('adminEmpInput').value = ""; document.getElementById('adminDeptInput').value = "";
+        } else {
+            const val = document.getElementById('adminInput').value.trim();
+            if (!val) return alert("Required: Value.");
+            db.ref('adminData/' + cat).push(val);
+            document.getElementById('adminInput').value = "";
+        }
+    }
+
+    function autoLearn(category, value) {
+        if (!value || category === 'purposes' || category === 'systemPass') return; 
+        const normalizedVal = value.trim();
+        const existing = Object.values(cloudAdmin[category] || {}).map(v => v.toLowerCase());
+        if (!existing.includes(normalizedVal.toLowerCase())) {
+            db.ref('adminData/' + category).push(normalizedVal);
+        }
+    }
+
+    function startTrip() {
+        const d = document.getElementById('driver').value;
+        const p = document.getElementById('plate').value.toUpperCase();
+        const dest = document.getElementById('destination').value;
+        const purp = document.getElementById('purpose').value || "Shuttle";
+        const dateObj = new Date();
+        const dateStr = dateObj.toISOString().split('T')[0];
+        const timeStr = dateObj.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', hour12: false});
+        
+        if(!d || !p || !dest) return alert("Fill Driver, Plate Number, and Destination.");
+
+        autoLearn('drivers', d); autoLearn('plates', p); autoLearn('destinations', dest);
+
+        db.ref('trips').push({ driver:d, plate:p, destination:dest, purpose:purp, vOut:timeStr, date:dateStr, status:"Active", pax:tempPax })
+          .then(() => { tempPax = []; renderPaxList(); document.querySelectorAll('#mainView input').forEach(i => i.value=""); });
+    }
+
+    function deleteTrip(id, event) {
+        event.stopPropagation();
+        if(confirm("Are you sure you want to delete this record?")) {
+            db.ref('trips/' + id).remove();
+        }
+    }
+
+    function renderActive() {
+        const list = document.getElementById('summary-list'); list.innerHTML = "";
+        allTrips.filter(t => t.status === "Active").forEach(t => {
+            const div = document.createElement('div'); div.className = "summary-card";
+            div.innerHTML = `<strong>${t.plate}</strong> - ${t.driver}<br><small>Out: ${t.vOut} | To: ${t.destination}</small>
+                             <span class="delete-trip" onclick="deleteTrip('${t.id}', event)">×</span>`;
+            div.onclick = () => openDetails(t); list.appendChild(div);
+        });
+        updateDatalists(); 
+    }
+
+    function renderTodayHistory() {
+        const today = new Date().toISOString().split('T')[0];
+        const list = document.getElementById('history-list'); list.innerHTML = "";
+        allTrips.filter(t => t.status === "History" && t.date === today).reverse().forEach(t => {
+            const div = document.createElement('div'); div.className = "history-card";
+            div.innerHTML = `<strong>${t.plate}</strong> (${t.driver})<br><small>Returned: ${t.inTime}</small>
+                             <span class="delete-trip" onclick="deleteTrip('${t.id}', event)">×</span>`;
+            div.onclick = () => openDetails(t); list.appendChild(div);
+        });
+    }
+
+    function renderArchive() {
+        const today = new Date().toISOString().split('T')[0];
+        const search = document.getElementById('archiveSearch').value.toLowerCase().trim();
+        const tree = document.getElementById('archive-tree'); tree.innerHTML = "";
+        
+        const history = allTrips.filter(t => t.status === "History" && t.date !== today);
+        
+        const groups = {};
+        history.forEach(t => {
+            const [y, m, d] = t.date.split('-');
+            const paxNames = (t.pax || []).map(p => p.name.toLowerCase()).join(' ');
+            const paxDepts = (t.pax || []).map(p => p.dept.toLowerCase()).join(' ');
+            const matchString = `${t.driver} ${t.plate} ${t.purpose} ${t.destination} ${paxNames} ${paxDepts} ${y} ${m} ${d}`.toLowerCase();
+            if (search && !matchString.includes(search)) return;
+            if (!groups[y]) groups[y] = {};
+            if (!groups[y][m]) groups[y][m] = {};
+            if (!groups[y][m][d]) groups[y][m][d] = [];
+            groups[y][m][d].push(t);
+        });
+
+        Object.keys(groups).sort().reverse().forEach(y => {
+            let yDiv = createArchiveNode(`YEAR ${y}`, '');
+            Object.keys(groups[y]).sort().reverse().forEach(m => {
+                let mDiv = createArchiveNode(`Month ${m}`, 'margin-left:15px;');
+                Object.keys(groups[y][m]).sort().reverse().forEach(d => {
+                    let dDiv = createArchiveNode(`Day ${d}`, 'margin-left:30px;');
+                    groups[y][m][d].forEach(t => {
+                        let trip = document.createElement('div');
+                        trip.className = "history-card";
+                        trip.style.fontSize = "0.8rem";
+                        trip.innerHTML = `<strong>${t.plate}</strong> | ${t.driver}<br><small>${t.purpose} to ${t.destination}</small>`;
+                        trip.onclick = () => openDetails(t);
+                        dDiv.lastElementChild.appendChild(trip);
+                    });
+                    mDiv.lastElementChild.appendChild(dDiv);
+                });
+                yDiv.lastElementChild.appendChild(mDiv);
+            });
+            if (search) {
+                yDiv.querySelector('.archive-content').style.display = 'block';
+                yDiv.querySelectorAll('.archive-content').forEach(c => c.style.display = 'block');
+            }
+            tree.appendChild(yDiv);
+        });
+
+        if (Object.keys(groups).length === 0 && search !== "") {
+            tree.innerHTML = "<p style='text-align:center; color:#64748b; margin-top:20px;'>No matching records found.</p>";
+        }
+    }
+
+    function createArchiveNode(label, style) {
+        let div = document.createElement('div');
+        div.className = "archive-group"; div.style = style;
+        div.innerHTML = `<div class="archive-header" onclick="this.nextElementSibling.style.display = this.nextElementSibling.style.display === 'block' ? 'none' : 'block'"><span>${label}</span> <span>+</span></div><div class="archive-content"></div>`;
+        return div;
+    }
+
+    function updateDatalists() { 
+        const activeTrips = allTrips.filter(t => t.status === "Active");
+        const activeDrivers = activeTrips.map(t => t.driver.toLowerCase());
+        const activePlates = activeTrips.map(t => t.plate.toLowerCase());
+        const activePax = [];
+        activeTrips.forEach(t => { if(t.pax) t.pax.forEach(p => activePax.push(p.name.toLowerCase())); });
+
+        const depts = new Set();
+
+        ['drivers', 'plates', 'destinations', 'pax', 'purposes'].forEach(c => { 
+            const items = Object.values(cloudAdmin[c] || {});
+            const filteredItems = items.filter(item => {
+                if(c === 'pax' && item.includes(' (')) {
+                    const parts = item.split(' (');
+                    depts.add(parts[1].replace(')', ''));
+                }
+                const checkVal = item.includes(' (') ? item.split(' (')[0].toLowerCase() : item.toLowerCase();
+                if(c === 'drivers') return !activeDrivers.includes(checkVal);
+                if(c === 'plates') return !activePlates.includes(checkVal);
+                if(c === 'pax') return !activePax.includes(checkVal);
+                return true;
+            });
+            document.getElementById('list-'+c).innerHTML = filteredItems.map(i => `<option value="${i.includes(' (') ? i.split(' (')[0] : i}">`).join(''); 
+        }); 
+
+        document.getElementById('list-depts').innerHTML = Array.from(depts).map(d => `<option value="${d}">`).join('');
+    }
+
+    function addPax() {
+        const n = document.getElementById('paxName').value;
+        const d = document.getElementById('dept').value.toUpperCase();
+        if(n && d) { 
+            tempPax.push({name:n, dept:d}); autoLearn('pax', `${n} (${d})`);
+            document.getElementById('paxName').value=""; document.getElementById('dept').value=""; renderPaxList(); 
+        }
+    }
+
+    function openDetails(t) {
+        const content = document.getElementById('detail-content');
+        let pList = t.pax ? t.pax.map(p => `<div class="pax-chip">${p.name} (${p.dept})</div>`).join('') : "No passengers";
+        content.innerHTML = `<h3>Trip Details</h3><p><strong>Plate:</strong> ${t.plate}</p><p><strong>Driver:</strong> ${t.driver}</p><p><strong>Purpose:</strong> ${t.purpose}</p><p><strong>Out:</strong> ${t.vOut} | <strong>In:</strong> ${t.inTime || '---'}</p><p><strong>Date:</strong> ${t.date}</p><hr>${pList}`;
+        const btn = document.getElementById('arrivalBtn');
+        btn.style.display = t.status === "Active" ? "block" : "none";
+        btn.onclick = () => {
+            const now = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', hour12: false});
+            db.ref('trips/'+t.id).update({status:"History", inTime:now}); closeDetails();
+        };
+        document.getElementById('detailView').style.display = 'flex';
+    }
+
+    function closeDetails() { document.getElementById('detailView').style.display = 'none'; }
+    function renderPaxList() { document.getElementById('pax-pre-list').innerHTML = tempPax.map((p,i) => `<div class="pax-chip">${p.name} (${p.dept}) <span onclick="tempPax.splice(${i},1);renderPaxList()" style="color:red;cursor:pointer;">×</span></div>`).join(''); }
+    
+    function showView(v) { 
+        if(window.innerWidth < 1024 || v === 'adminView' || v === 'archiveWindow') {
+            document.querySelectorAll('.view').forEach(x => x.style.display = 'none'); 
+            document.getElementById(v).style.display = 'flex'; 
+        }
+        if(v === 'adminView') toggleAdminInputs();
+        if(v === 'archiveWindow') renderArchive();
+    }
+
+    function renderAdminList() {
+        const cat = document.getElementById('adminCat').value; const items = cloudAdmin[cat] || {};
+        const listDiv = document.getElementById('admin-display-list');
+        if(!listDiv || cat === 'settings' || cat === 'systemPass') {
+            if(listDiv) listDiv.innerHTML = "";
+            return;
+        }
+        listDiv.innerHTML = Object.keys(items).map(k => `
+            <div class="admin-item">${items[k]} <span style="color:red;font-weight:bold;cursor:pointer;" onclick="db.ref('adminData/${cat}/${k}').remove()">[DEL]</span></div>
+        `).join('');
+    }
+</script>
+</body>
+</html>
